@@ -1,0 +1,22 @@
+# Cartelle di configurazione e istruzioni
+Sources_Instruction/
+Sources&Instruction/
+
+# Database locale SQLite
+*.db
+*.db-journal
+*.sqlite3
+
+# File di sistema Mac e cache Python
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# File di configurazione/Ambiente con chiavi API
+.env
