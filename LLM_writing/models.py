@@ -8,28 +8,7 @@ class ZoneType(str, Enum):
     LIMITROFE = "limitrofe"
     PERIFERICHE_CRITICHE = "periferiche_critiche"
 
-# Dizionario per mappare il nome della frazione/zona alla sua Macro-Categoria
-ZONE_MAPPING = {
-    "Bovolone Centro": ZoneType.INTERNE,
-    "San Pierino": ZoneType.INTERNE,
-    "Madonna": ZoneType.INTERNE,
-    "Aie": ZoneType.INTERNE,
-    "Baldoni": ZoneType.INTERNE,
-    "Caltrane": ZoneType.INTERNE,
-    "Crosare": ZoneType.INTERNE,
-    "Casella": ZoneType.INTERNE,
-    "Villafontana": ZoneType.LIMITROFE,
-    "Salizzole": ZoneType.LIMITROFE,
-    "Bionde": ZoneType.LIMITROFE,
-    "Concamarise": ZoneType.LIMITROFE,
-    "Tarmassia": ZoneType.LIMITROFE,
-    "Valmorsel": ZoneType.LIMITROFE,
-    "Asparetto": ZoneType.LIMITROFE,
-    "Ca' Degli Oppi": ZoneType.PERIFERICHE_CRITICHE,
-    "Oppeano": ZoneType.PERIFERICHE_CRITICHE,
-    "Bonavicina": ZoneType.PERIFERICHE_CRITICHE,
-    "Sanguinetto": ZoneType.PERIFERICHE_CRITICHE
-}
+
 
 class OrderStatus(str, Enum):
     PENDING = "pending"

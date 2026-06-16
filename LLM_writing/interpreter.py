@@ -10,7 +10,7 @@ import models
 # ==============================================================================
 # TOOL / FUNZIONE (Ponte dinamico con DB e Routing)
 # ==============================================================================
-def check_and_book_slot(customer_name: str, zone_name: str, pizza_count: int, promised_time: str, pizza_cost: float):
+def check_and_book_slot(restaurant_id: int, customer_name: str, zone_name: str, pizza_count: int, promised_time: str, pizza_cost: float):
     """
     Simula la Tool Call eseguita dall'LLM.
     Scrive lo stato provvisorio nel DB, tenta il routing e consolida o fa rollback.
@@ -18,8 +18,10 @@ def check_and_book_slot(customer_name: str, zone_name: str, pizza_count: int, pr
     print(f"\n⚙️ [TOOL] L'AI prova ad inserire: {pizza_count} pizze per {customer_name} ({zone_name}) alle {promised_time}...")
     
     # Controllo Ordine Minimo Zone Periferiche
-    zone_type = models.ZONE_MAPPING.get(zone_name, models.ZoneType.INTERNE)
-    if zone_type == models.ZoneType.PERIFERICHE_CRITICHE and pizza_count < 6:
+    zone_mapping = database.get_restaurant_zones(restaurant_id)
+    zone_type = zone_mapping.get(zone_name, models.ZoneType.INTERNE.value)
+    
+    if zone_type == models.ZoneType.PERIFERICHE_CRITICHE.value and pizza_count < 6:
         print(f"⚙️ [ROUTING] ERRORE! Zona periferica ({zone_name}) richiede minimo 6 pizze.")
         return json.dumps({
             "status": "REJECTED_MINIMUM_ORDER",
@@ -28,10 +30,10 @@ def check_and_book_slot(customer_name: str, zone_name: str, pizza_count: int, pr
         
     # 1. Inserisci ordine provvisorio nel DB
     total_price = pizza_cost + 1.00 # 1.00€ delivery fee fissa
-    order_id = database.add_provisional_order(customer_name, zone_name, pizza_count, promised_time, total_price)
+    order_id = database.add_provisional_order(restaurant_id, customer_name, zone_name, pizza_count, promised_time, total_price)
     
     # 2. Richiama il routing engine dinamico (che legge l'intero DB aggiornato)
-    is_feasible, details = routing_engine.solve_vrp()
+    is_feasible, details = routing_engine.solve_vrp(restaurant_id)
     
     # 3. Valuta l'esito logistico
     if is_feasible:
@@ -91,6 +93,7 @@ if __name__ == "__main__":
     # Un ordine tranquillo: 2 pizze ad Asparetto per le 19:30
     test_1 = "Ciao, sono il signor Bianchi. Vorrei 2 capricciose ad Asparetto per le 19 e mezza."
     mock_args_1 = {
+        "restaurant_id": 1,
         "customer_name": "Signor Bianchi",
         "zone_name": "Asparetto",
         "pizza_count": 2,
@@ -101,13 +104,15 @@ if __name__ == "__main__":
     
     # TEST 2: ORDINE IMPOSSIBILE (FALLIMENTO PROGRAMMATO)
     # Cerchiamo di mettere 11 pizze a Salizzole per le 19:30.
-    # Abbiamo impostato nel router una capienza max di 10 pizze per driver per testare il fallimento!
-    test_2 = "Siamo 11 persone a Salizzole. Facciamo 11 pizze normali miste per le sette e mezza."
+    # Abbiamo impostato nel router una capienza max di 10 pizze per driver per testare il fallimento! (Ora alzato a 30, test fallirà solo sopra 30 o cambiamo qui)
+    # Aggiorniamo il test a 31 pizze per superare il nuovo limite di 30 per auto!
+    test_2 = "Siamo 31 persone a Salizzole. Facciamo 31 pizze normali miste per le sette e mezza."
     mock_args_2 = {
+        "restaurant_id": 1,
         "customer_name": "Gruppo Salizzole",
         "zone_name": "Salizzole",
-        "pizza_count": 11,
+        "pizza_count": 31,
         "promised_time": "19:30",
-        "pizza_cost": 88.00
+        "pizza_cost": 248.00
     }
     chat_with_customer(test_2, mock_args_2)

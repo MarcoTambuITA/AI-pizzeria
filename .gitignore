@@ -5,7 +5,18 @@ Sources&Instruction/
 # Database locale SQLite
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
 *.sqlite3
+
+# Python packaging
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
 
 # File di sistema Mac e cache Python
 .DS_Store
@@ -20,3 +31,4 @@ __pycache__/
 
 # File di configurazione/Ambiente con chiavi API
 .env
+.venv12/

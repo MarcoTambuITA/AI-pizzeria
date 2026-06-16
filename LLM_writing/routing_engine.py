@@ -13,22 +13,23 @@ import database
 
 import models
 
-def get_travel_time(zone_a: str, zone_b: str) -> int:
+def get_travel_time(zone_a: str, zone_b: str, zone_mapping: dict) -> int:
     """Mock dinamico dei tempi di percorrenza. Sostituisce la matrice statica."""
     if zone_a == zone_b:
         return 0
         
-    type_a = models.ZONE_MAPPING.get(zone_a, models.ZoneType.INTERNE) if zone_a != "Pizzeria" else models.ZoneType.INTERNE
-    type_b = models.ZONE_MAPPING.get(zone_b, models.ZoneType.INTERNE) if zone_b != "Pizzeria" else models.ZoneType.INTERNE
+    # Usiamo zone_mapping dalla configurazione del ristorante
+    type_a = zone_mapping.get(zone_a, models.ZoneType.INTERNE.value) if zone_a != "Pizzeria" else models.ZoneType.INTERNE.value
+    type_b = zone_mapping.get(zone_b, models.ZoneType.INTERNE.value) if zone_b != "Pizzeria" else models.ZoneType.INTERNE.value
     
-    if type_a == models.ZoneType.PERIFERICHE_CRITICHE or type_b == models.ZoneType.PERIFERICHE_CRITICHE:
+    if type_a == models.ZoneType.PERIFERICHE_CRITICHE.value or type_b == models.ZoneType.PERIFERICHE_CRITICHE.value:
         return 20 # 20 minuti circa per zone lontane
-    elif type_a == models.ZoneType.LIMITROFE or type_b == models.ZoneType.LIMITROFE:
+    elif type_a == models.ZoneType.LIMITROFE.value or type_b == models.ZoneType.LIMITROFE.value:
         return 12 # 12 minuti per paesi limitrofi
     else:
         return 5  # 5 minuti tra zone interne di Bovolone
 
-def create_data_model(orders):
+def create_data_model(orders, restaurant_config):
     """
     Costruisce il modello dati dinamicamente in base agli ordini correnti (incluso quello provvisorio).
     """
@@ -38,8 +39,10 @@ def create_data_model(orders):
     order_zones = ["Pizzeria"] + [o['zone_name'] for o in orders]
     N = len(order_zones)
     
+    zone_mapping = restaurant_config.get("zone_mapping", {})
+    
     # Costruiamo la time_matrix dinamicamente
-    data['time_matrix'] = [[get_travel_time(order_zones[i], order_zones[j]) for j in range(N)] for i in range(N)]
+    data['time_matrix'] = [[get_travel_time(order_zones[i], order_zones[j], zone_mapping) for j in range(N)] for i in range(N)]
     
     # Calcolo delle finestre temporali
     data['time_windows'] = [(0, 240)] # 0: Pizzeria (aperta dalle 19:00 alle 23:00)
@@ -51,19 +54,25 @@ def create_data_model(orders):
         
     data['demands'] = [0] + [1] * len(orders) # 1 fermata per ogni ordine
     data['pizza_counts'] = [0] + [o['pizza_count'] for o in orders]
-    data['num_vehicles'] = 2
-    data['vehicle_capacities'] = [4, 4] # Max 4 fermate per veicolo
-    data['vehicle_volume_capacities'] = [10, 10] # Max 10 pizze per veicolo (abbassato apposta per simulare i test di fallimento)
+    
+    num_vehicles = restaurant_config.get("fleet_vehicles", 2)
+    data['num_vehicles'] = num_vehicles
+    data['vehicle_capacities'] = [restaurant_config.get("fleet_max_stops", 4)] * num_vehicles
+    data['vehicle_volume_capacities'] = [restaurant_config.get("fleet_max_pizzas", 10)] * num_vehicles
+    
     data['depot'] = 0
     return data, order_zones
 
-def solve_vrp():
+def solve_vrp(restaurant_id: int = 1):
     """Risolve il problema leggendo dal DB. Ritorna (is_feasible, output_str)."""
-    orders = database.get_active_orders()
+    orders = database.get_active_orders(restaurant_id)
+    restaurant_config = database.get_restaurant_config(restaurant_id)
+    restaurant_config["zone_mapping"] = database.get_restaurant_zones(restaurant_id)
+    
     if not orders:
         return True, "Nessun ordine da elaborare."
         
-    data, order_zones = create_data_model(orders)
+    data, order_zones = create_data_model(orders, restaurant_config)
     
     manager = pywrapcp.RoutingIndexManager(
         len(data['time_matrix']), data['num_vehicles'], data['depot']
@@ -107,7 +116,8 @@ def solve_vrp():
         routing.AddVariableMinimizedByFinalizer(time_dimension.CumulVar(end_index))
         
         # Limite di sicurezza globale sul giro
-        solver.Add(time_dimension.CumulVar(end_index) - time_dimension.CumulVar(start_index) <= 45)
+        max_span = restaurant_config.get("max_thermal_time", 20) * 2 + 5
+        solver.Add(time_dimension.CumulVar(end_index) - time_dimension.CumulVar(start_index) <= max_span)
 
     # Nota: il vincolo "pizze calde entro 20 minuti" è garantito di fatto dalla
     # AddVariableMaximizedByFinalizer(Start) che sposta la partenza il più avanti possibile,
@@ -191,6 +201,6 @@ def get_solution_string(data, manager, routing, solution, orders):
 
 if __name__ == '__main__':
     database.init_db()
-    feasible, result = solve_vrp()
+    feasible, result = solve_vrp(1)
     print("FATTIBILE:" if feasible else "NON FATTIBILE")
     print(result)

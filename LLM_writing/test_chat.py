@@ -20,17 +20,7 @@ REGOLE:
 6. Se il tool restituisce un rifiuto logistico o di quantità minima, LEGGI ATTENTAMENTE il campo "reason" e le "Istruzioni per LLM" e comportati ESATTAMENTE come ti viene detto (es. se ti dice di chiedere al pizzaiolo per ordini piccoli in periferia, fallo senza inventare scuse).
 """
 
-def check_and_book_slot_wrapper(customer_name: str, zone_name: str, pizza_count: int, promised_time: str, pizza_cost: float) -> str:
-    """Inserisce l'ordine nel routing per verificare se è logisticamente fattibile. Ritorna una stringa JSON.
-    
-    Args:
-        customer_name: Nome del cliente.
-        zone_name: Zona della consegna (es. 'Bovolone Centro', 'San Pierino', 'Villafontana', 'Salizzole', 'Asparetto').
-        pizza_count: Numero totale di pizze.
-        promised_time: Orario concordato nel formato HH:MM.
-        pizza_cost: Costo calcolato delle pizze.
-    """
-    return check_and_book_slot(customer_name, zone_name, pizza_count, promised_time, pizza_cost)
+# Rimosso il wrapper globale per isolare il tenant
 
 def geocode_address_wrapper(address_string: str) -> str:
     """Cerca la via nel database locale per trovare a quale macro-zona o frazione appartiene. Usa questo tool appena il cliente ti dà la via!
@@ -57,11 +47,40 @@ def start_chat():
     database.init_db()
     print("--------------------------------\n")
     
+    # ID del tenant per questa sessione
+    restaurant_id = 1
+    
+    # Costruiamo il wrapper interno così cattura restaurant_id nella closure (Tenant Isolation)
+    def check_and_book_slot_wrapper(customer_name: str, zone_name: str, pizza_count: int, promised_time: str, pizza_cost: float) -> str:
+        """Inserisce l'ordine nel routing per verificare se è logisticamente fattibile. Ritorna una stringa JSON.
+        
+        Args:
+            customer_name: Nome del cliente.
+            zone_name: Zona della consegna (es. 'Bovolone Centro', 'San Pierino', 'Villafontana', 'Salizzole', 'Asparetto').
+            pizza_count: Numero totale di pizze.
+            promised_time: Orario concordato nel formato HH:MM.
+            pizza_cost: Costo calcolato delle pizze.
+        """
+        return check_and_book_slot(restaurant_id, customer_name, zone_name, pizza_count, promised_time, pizza_cost)
+
+    restaurant_config = database.get_restaurant_config(restaurant_id)
+    raw_prompt = restaurant_config.get("system_prompt", SYSTEM_PROMPT)
+    
+    # Preleviamo le zone consentite dal DB per popolare il template
+    zone_mapping = database.get_restaurant_zones(restaurant_id)
+    allowed_zones_str = ", ".join(zone_mapping.keys())
+    
+    # Compilazione del Template del Prompt
+    system_prompt = raw_prompt.format(
+        restaurant_name=restaurant_config.get("name", "Pizzeria Sconosciuta"),
+        allowed_zones=allowed_zones_str
+    )
+    
     # Inizializziamo la chat con il system prompt e i tools
     chat = client.chats.create(
         model="gemini-2.5-flash",
         config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
+            system_instruction=system_prompt,
             temperature=0.4,
             tools=[check_and_book_slot_wrapper, geocode_address_wrapper]
         )
